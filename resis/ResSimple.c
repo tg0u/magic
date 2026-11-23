@@ -454,6 +454,8 @@ resFindSameNameNodes(reslist, n1, n2)
     HashEntry	*he;
     resResistor *res;
     resNode	*node, *other;
+    resAlias    *alias;
+    char        *name;
     int		i;
     bool	found = FALSE;
 
@@ -463,18 +465,28 @@ resFindSameNameNodes(reslist, n1, n2)
 	for (i = 0; i < 2; i++)
 	{
 	    node = (i == 0) ? res->rr_connection1 : res->rr_connection2;
-	    if (node->rn_name == NULL) continue;
-	    he = HashFind(&nameTable, node->rn_name);
-	    other = (resNode *)HashGetValue(he);
-	    if (other == NULL)
-		HashSetValue(he, (ClientData)node);
-	    else if (other != node)
+	    alias = node->rn_aliases;
+	    name = node->rn_name;
+	    while (name != NULL || alias != NULL)
 	    {
-		*n1 = other;
-		*n2 = node;
-		found = TRUE;
-		break;
+		if (name != NULL)
+		{
+		    he = HashFind(&nameTable, name);
+		    other = (resNode *)HashGetValue(he);
+		    if (other == NULL)
+			HashSetValue(he, (ClientData)node);
+		    else if (other != node)
+		    {
+			*n1 = other;
+			*n2 = node;
+			found = TRUE;
+			break;
+		    }
+		}
+		name = (alias != NULL) ? alias->ra_name : NULL;
+		if (alias != NULL) alias = alias->ra_next;
 	    }
+	    if (found) break;
 	}
     }
     HashKill(&nameTable);

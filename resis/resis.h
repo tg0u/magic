@@ -180,6 +180,15 @@ typedef struct celement
  * corresponding to this node are kept.
  */
 
+/* Additional names of nodes joined by an actual extraction-time merge.
+ * The strings belong to ResNodeTable; only the list entries are owned here.
+ */
+typedef struct resalias
+{
+     struct resalias    *ra_next;
+     char               *ra_name;
+} resAlias;
+
 typedef struct resnode
 {
      struct resnode	*rn_more;	/* doubly linked list pointers */
@@ -205,6 +214,7 @@ typedef struct resnode
      } rn_float;
      char		*rn_name;	/* Pointer to hash table name	*/
 					/* for this node.		*/
+     resAlias           *rn_aliases;     /* Names retained across node merges */
      ClientData		rn_client;	/* Random pointer		*/
      int		rn_id;
 } resNode;
@@ -615,6 +625,7 @@ extern bool ResExtractNet();
 extern void ResFixParallel();
 extern int  ResFracture();
 extern void ResMergeNodes();
+extern bool ResNodeHasName(resNode *node, const char *name);
 extern void ResNewTermDevice();
 extern void ResNewSubDevice();
 extern void ResPreProcessDevices();

@@ -224,6 +224,7 @@ ResPrintExtNode(outextfile, nodelist, node)
     bool	DoKillNode = TRUE;
     bool	NeedFix = FALSE;
     resNode	*snode, *keepsnode, *capsnode;
+    resAlias    *alias;
     float	totalcap, subfrac;
 
     /* If any of the subnode names match the original node name, then	*/
@@ -231,9 +232,21 @@ ResPrintExtNode(outextfile, nodelist, node)
 
     for (snode = nodelist; snode != NULL; snode = snode->rn_more)
     {
-	if (snode->rn_name != NULL)
-	    if (!strcmp(snode->rn_name, nodename))
+	if (ResNodeHasName(snode, nodename))
 	    {
+		/* Keep the original .ext name on its physical subnode.
+		 * The capacitance correction below must be applied to the
+		 * node holding the original capacitance, even when the short
+		 * policy keeps its aliases separate with 0-ohm/0-volt devices.
+		 */
+		if (strcmp(snode->rn_name, nodename))
+		    for (alias = snode->rn_aliases; alias; alias = alias->ra_next)
+			if (!strcmp(alias->ra_name, nodename))
+			{
+			    alias->ra_name = snode->rn_name;
+			    snode->rn_name = nodename;
+			    break;
+			}
 		DoKillNode = FALSE;
 		break;
 	    }
@@ -267,7 +280,7 @@ ResPrintExtNode(outextfile, nodelist, node)
     if (!DoKillNode)
     {
 	for (snode = nodelist; snode != NULL; snode = snode->rn_more)
-	    if ((snode->rn_name != NULL) && !strcmp(snode->rn_name, nodename))
+	    if (ResNodeHasName(snode, nodename))
 		break;
 	keepsnode = (snode != NULL) ? snode : (NeedFix ? nodelist : NULL);
     }
@@ -328,6 +341,16 @@ ResPrintExtNode(outextfile, nodelist, node)
     }
     freeMagic(newname);
     freeMagic(tmpname);
+
+    /* Emit physical zero-resistance aliases only after all rnodes exist.
+     * Unlike the .ext topology, these equivs do not bypass finite wire R.
+     */
+    if (ResOptionsFlags & ResOpt_DoExtFile)
+	for (snode = nodelist; snode != NULL; snode = snode->rn_more)
+	    for (alias = snode->rn_aliases; alias; alias = alias->ra_next)
+		if (strcmp(snode->rn_name, alias->ra_name))
+		    fprintf(outextfile, "equiv \"%s\" \"%s\"\n",
+			    snode->rn_name, alias->ra_name);
 
     if (DoKillNode && (capsnode != NULL))
 	node->capnode = capsnode->rn_name;

@@ -4,6 +4,7 @@ static char rcsid[] __attribute__ ((unused)) = "$Header: /usr/cvsroot/magic-8.0/
 #endif  /* not lint */
 
 #include <stdio.h>
+#include <string.h>
 
 #include "utils/magic.h"
 #include "utils/geometry.h"
@@ -841,15 +842,42 @@ ResTriangleCheck(resptr)
 /*
  *--------------------------------------------------------------------------
  *
- * ResMergeNodes--
- *
- * Results: none
- *
- * Side Effects: appends all the cElement, jElement, tElement and
- *       resElement structures from node 2 onto node 1.  Node 2 is
- *	 then eliminated.
+ * ResNodeHasName -- Test a node's primary name and physical aliases.
  *
  *---------------------------------------------------------------------------
+ */
+
+bool
+ResNodeHasName(resNode *node, const char *name)
+{
+    resAlias *alias;
+
+    if (name == NULL) return FALSE;
+    if (node->rn_name && !strcmp(node->rn_name, name)) return TRUE;
+    for (alias = node->rn_aliases; alias; alias = alias->ra_next)
+	if (!strcmp(alias->ra_name, name)) return TRUE;
+    return FALSE;
+}
+
+static void
+resAddAlias(resNode *node, char *name)
+{
+    resAlias *alias;
+
+    if (name == NULL || ResNodeHasName(node, name)) return;
+    alias = (resAlias *)mallocMagic(sizeof(resAlias));
+    alias->ra_name = name;
+    alias->ra_next = node->rn_aliases;
+    node->rn_aliases = alias;
+}
+
+/*
+ *--------------------------------------------------------------------------
+ *
+ * ResMergeNodes -- Append node 2's connections and names to node 1,
+ * then eliminate node 2.
+ *
+ *--------------------------------------------------------------------------
  */
 
 void
@@ -863,6 +891,8 @@ ResMergeNodes(node1, node2, pendingList, doneList)
     cElement	*workingCon, *tCon;
     Tile	*tile;
     int		i;
+    char        *oldname;
+    resAlias    *alias;
 
     /* sanity check */
     if (node1 == node2) return;
@@ -956,7 +986,12 @@ ResMergeNodes(node1, node2, pendingList, doneList)
 	node1->rn_ce = tCon;
     }
 
-    /* Moves name to new node, if new node does not have a name */
+    /* Keep every name of the merged node.  In particular, coincident
+     * ports may have different names, both of which must stay connected
+     * in the output.  These aliases come from actual node merges, not
+     * the ideal connectivity of the original .ext file.
+     */
+    oldname = node1->rn_name;
     if (node1->rn_name == NULL)
 	node1->rn_name = node2->rn_name;
     else if ((node2->rn_name != NULL) && (node2->rn_name != node1->rn_name))
@@ -969,6 +1004,15 @@ ResMergeNodes(node1, node2, pendingList, doneList)
 	node = (ResExtNode *)HashGetValue(entry);
 	if (node && (node->status & PORTNODE))
 	    node1->rn_name = node2->rn_name;
+    }
+    resAddAlias(node1, oldname);
+    resAddAlias(node1, node2->rn_name);
+    while (node2->rn_aliases != NULL)
+    {
+	alias = node2->rn_aliases;
+	node2->rn_aliases = alias->ra_next;
+	resAddAlias(node1, alias->ra_name);
+	freeMagic(alias);
     }
 
     /* Moves resistors to new node  */
@@ -1122,6 +1166,7 @@ ResCleanNode(resptr, info, homelist1, homelist2)
     cElement *ccell;
     jElement *jcell;
     tElement *tcell;
+    resAlias *alias;
 
     /* free up contact and junction lists */
     while (resptr->rn_ce != NULL)
@@ -1139,6 +1184,12 @@ ResCleanNode(resptr, info, homelist1, homelist2)
     }
     if (info == TRUE)
     {
+	while (resptr->rn_aliases != NULL)
+	{
+	    alias = resptr->rn_aliases;
+	    resptr->rn_aliases = alias->ra_next;
+	    freeMagic(alias);
+	}
 	if (resptr->rn_client != (ClientData)NULL)
 	{
 	    freeMagic((char *)resptr->rn_client);

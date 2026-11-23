@@ -403,7 +403,16 @@ readfile:
 		    ede->ede_next = deferred;
 		    deferred = ede;
 		}
-		efBuildEquiv(def, argv[1], argv[2], resist, isspice);
+		/* Equivs in .res.ext record nodes physically merged during
+		 * resistance extraction.  Honor those aliases, while still
+		 * deferring the ideal-wire equivs from the original .ext.
+		 */
+		if (resNamesInit)
+		{
+		    HashFind(&resNames, argv[1]);
+		    HashFind(&resNames, argv[2]);
+		}
+		efBuildEquiv(def, argv[1], argv[2], resist && DoResist, isspice);
 		break;
 
 	    /* for backwards compatibility */

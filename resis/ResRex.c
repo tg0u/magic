@@ -2479,6 +2479,7 @@ void InitializeResNode(resNode *node,
     node->rn_id = 0;
     node->rn_float.rn_area = 0.0;
     node->rn_name = NULL;
+    node->rn_aliases = NULL;
     node->rn_client = (ClientData)NULL;
     node->rn_noderes = RES_INFINITY;
     node->rn_je = NULL;
