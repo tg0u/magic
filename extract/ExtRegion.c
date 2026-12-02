@@ -164,6 +164,7 @@ ExtFindRegions(def, area, mask, connectsTo, first, each)
     ASSERT(first != NULL, "ExtFindRegions");
     arg.fra_connectsTo = connectsTo;
     arg.fra_def = def;
+    arg.fra_nameOrigin = extNameOrigin(def);
     arg.fra_uninit = CLIENTDEFAULT;
     arg.fra_first = first;
     arg.fra_each = each;
@@ -268,6 +269,7 @@ ExtLabelRegions(def, connTo, nodeList, clipArea)
     bool found, connected;
     TileType extSubType = 0;
     LabelList *retList = NULL;
+    ExtNameOrigin nameOrigin = {{0, 0}, 0};
 
     for (lab = def->cd_labels; lab; lab = lab->lab_next)
     {
@@ -411,6 +413,9 @@ ExtLabelRegions(def, connTo, nodeList, clipArea)
 		    ll->ll_attr = LL_NOATTR;
 
 	 	newNode->nreg_next = *nodeList;
+		if ((ExtOptions & EXT_DORELATIVENAMES) && nameOrigin.tag == 0)
+		    nameOrigin = extNameOrigin(def);
+		newNode->nreg_nameOrigin = nameOrigin;
 		newNode->nreg_pnum = pNum;
 		newNode->nreg_type = lab->lab_type;
 		newNode->nreg_ll = lab->lab_rect.r_ll;

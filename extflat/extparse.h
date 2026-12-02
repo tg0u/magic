@@ -19,6 +19,8 @@
 #ifndef _MAGIC__EXTFLAT__EXTPARSE_H
 #define _MAGIC__EXTFLAT__EXTPARSE_H
 
+#include "extract/extract.h"
+
 /*
  * The following table describes the kinds of lines
  * that may be read in a .ext file.
@@ -27,7 +29,8 @@ typedef enum
 {
     ABSTRACT, ADJUST, ATTR, CAP, CONNECT, DEVICE, DIST, EQUIV, FET, KILLNODE,
     MERGE, NODE, PARAMETERS, PORT, PRIMITIVE, RESISTOR, RESISTCLASS, RNODE,
-    SCALE, SUBCAP, SUBSTRATE, TECH, TIMESTAMP, USE, VERSION, EXT_STYLE
+    SCALE, SUBCAP, SUBSTRATE, TECH, TIMESTAMP, USE, VERSION, EXT_STYLE,
+    RELATIVE_NAMES
 } Key;
 
 static const struct
@@ -38,6 +41,7 @@ static const struct
 }
 keyTable[] =
 {
+    {EXT_RELATIVE_NAMES_MARKER, RELATIVE_NAMES, 1},
     {"abstract",	ABSTRACT,	0},	/* defines a LEF-like view */
     {"adjust",		ADJUST,		4},
     {"attr",		ATTR,		8},

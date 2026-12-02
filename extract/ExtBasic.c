@@ -24,6 +24,7 @@ static char sccsid[] = "@(#)ExtBasic.c	4.13 MAGIC (Berkeley) 12/5/85";
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <math.h>
 #include <ctype.h>
 
@@ -946,6 +947,44 @@ extSubsName(node)
     return NULL;
 }
 
+/* Choose a prefix outside the cell's label and plane namespaces.  SPICE
+ * folds case and some writers trim trailing '#' or '!'; reserving the
+ * entire prefix also leaves room for extresist's derived subnode names.
+ */
+int
+ExtRelativeNameTag(CellDef *def)
+{
+    int tag, plane;
+    Label *lab;
+    char prefix[32];
+    size_t len;
+
+    for (tag = 1; ; tag++)
+    {
+	len = snprintf(prefix, sizeof prefix, "rn%d-", tag);
+	for (lab = def->cd_labels; lab; lab = lab->lab_next)
+	    if (!strncasecmp(lab->lab_text, prefix, len)) break;
+	if (lab != NULL) continue;
+
+	for (plane = PL_TECHDEPBASE; plane < DBNumPlanes; plane++)
+	    if (!strncasecmp(DBPlaneShortName(plane), prefix, len)) break;
+	if (plane == DBNumPlanes) return tag;
+    }
+}
+
+ExtNameOrigin
+extNameOrigin(CellDef *def)
+{
+    ExtNameOrigin ref = {{0, 0}, 0};
+
+    if (ExtOptions & EXT_DORELATIVENAMES)
+    {
+	ref.tag = ExtRelativeNameTag(def);
+	ref.origin = def->cd_bbox.r_ll;
+    }
+    return ref;
+}
+
 /*
  * ----------------------------------------------------------------------------
  *
@@ -969,26 +1008,31 @@ extMakeNodeNumPrint(buf, lreg)
     LabRegion *lreg;
 {
     int plane = lreg->lreg_pnum;
-    Point *p = &lreg->lreg_ll;
-    char *subsName;
+    Point p = lreg->lreg_ll;
+    char *subsName = extSubsName(lreg);
 
-    subsName = extSubsName(lreg);
     if (subsName != NULL)
+    {
 	strcpy(buf, subsName);
-    else if (lreg->lreg_type & TT_SIDE)
-	/* Need to differentiate tiles with the type on the right
-	 * side, because otherwise if there is a valid type on the
-	 * left side, it will have the same generated node name.
-	 */
-    	sprintf(buf, "%s_%s%d_%s%dr#",
-		DBPlaneShortName(plane),
-		(p->p_x < 0) ? "n": "", abs(p->p_x),
-		(p->p_y < 0) ? "n": "", abs(p->p_y));
-    else
-    	sprintf(buf, "%s_%s%d_%s%d#",
-		DBPlaneShortName(plane),
-		(p->p_x < 0) ? "n": "", abs(p->p_x),
-		(p->p_y < 0) ? "n": "", abs(p->p_y));
+	return;
+    }
+
+    /* Keep the physical point in the region and in the .ext location.
+     * An unbounded substrate can have a sentinel instead of a point.
+     */
+    if (lreg->lreg_nameOrigin.tag && p.p_x > MINFINITY + 3
+	    && p.p_y > MINFINITY + 3)
+    {
+	buf += sprintf(buf, "rn%d-", lreg->lreg_nameOrigin.tag);
+	p.p_x -= lreg->lreg_nameOrigin.origin.p_x;
+	p.p_y -= lreg->lreg_nameOrigin.origin.p_y;
+    }
+
+    /* Disconnected halves of one split tile can share the same anchor. */
+    sprintf(buf, "%s_%s%d_%s%d%s#", DBPlaneShortName(plane),
+	    (p.p_x < 0) ? "n" : "", abs(p.p_x),
+	    (p.p_y < 0) ? "n" : "", abs(p.p_y),
+	    (lreg->lreg_type & TT_SIDE) ? "r" : "");
 }
 
 /*
@@ -5210,6 +5254,7 @@ extTransFirst(tile, dinfo, arg)
     reg->treg_labels = (LabelList *) NULL;
     reg->treg_area = 0;
     reg->treg_tile = tile;
+    reg->treg_nameOrigin = arg->fra_nameOrigin;
     reg->treg_pnum = DBNumPlanes;
 
     if (IsSplit(tile))
@@ -5305,6 +5350,7 @@ extFindNodes(def, clipArea, subonly)
 
     arg.fra_uninit = CLIENTDEFAULT;
     arg.fra_def = def;
+    arg.fra_nameOrigin = extNameOrigin(def);
     arg.fra_region = (ExtRegion *) NULL;
 
     SigDisableInterrupts();
@@ -5705,6 +5751,7 @@ extNodeAreaFunc(tile, dinfo, arg)
     nclasses = ExtCurStyle->exts_numResistClasses;
     n = sizeof (NodeRegion) + (sizeof (PerimArea) * (nclasses - 1));
     reg = (NodeRegion *) mallocMagic((unsigned) n);
+    reg->nreg_nameOrigin = arg->fra_nameOrigin;
     reg->nreg_labels = (LabelList *) NULL;
     reg->nreg_cap = (CapValue) 0;
     reg->nreg_resist = 0;

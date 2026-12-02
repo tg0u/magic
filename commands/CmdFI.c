@@ -1639,7 +1639,9 @@ CmdFindNetProc(
     Label		*label;
     Rect		localrect;
     int			pnum, xpos, ypos;
-    char 		*xstr, *ystr;
+    char 		*xstr, *ystr, *planeName;
+    char		prefix[32];
+    bool		relative = FALSE;
     bool		locvalid = FALSE, usefound = TRUE;
     TileType		ttype, dinfo = (TileType)0;
 
@@ -1677,7 +1679,19 @@ CmdFindNetProc(
     /* see extract/extBasic.c for the format of the node, found */
     /* in extMakeNodeNumPrint().				*/
 
-    if ((xstr = strchr(s, '_')) != NULL)
+    planeName = s;
+    if (s[0] == 'r' && s[1] == 'n' && s[2] >= '0' && s[2] <= '9')
+    {
+	int len = snprintf(prefix, sizeof prefix, "rn%d-",
+		ExtRelativeNameTag(use->cu_def));
+	if (!strncmp(s, prefix, len))
+	{
+	    relative = TRUE;
+	    planeName += len;
+	}
+    }
+
+    if ((xstr = strchr(planeName, '_')) != NULL)
     {
 	char *hashpos;
 	bool isNeg = FALSE;
@@ -1687,7 +1701,7 @@ CmdFindNetProc(
 
 	*xstr = '\0';
 	for (pnum = PL_TECHDEPBASE; pnum < DBNumPlanes; pnum++)
-	    if (!strcmp(s, DBPlaneShortName(pnum)))
+	    if (!strcmp(planeName, DBPlaneShortName(pnum)))
 		break;
 	*xstr = '_';
 	if (pnum != DBNumPlanes)
@@ -1713,6 +1727,15 @@ CmdFindNetProc(
 		    if (sscanf(ystr, "%d", &ypos) == 1)
 		    {
 		        if (isNeg) ypos = -ypos;
+			if (relative)
+			{
+			    dlong x = (dlong)xpos + use->cu_def->cd_bbox.r_xbot;
+			    dlong y = (dlong)ypos + use->cu_def->cd_bbox.r_ybot;
+			    if (x <= MINFINITY || x >= INFINITY ||
+				    y <= MINFINITY || y >= INFINITY) goto checklocal;
+			    xpos = (int)x;
+			    ypos = (int)y;
+			}
 		        localrect.r_xbot = xpos;
 		        localrect.r_ybot = ypos;
 		        localrect.r_xtop = xpos + 1;

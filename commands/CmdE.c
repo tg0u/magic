@@ -1050,6 +1050,7 @@ cmdExpandFunc(
 #define	DOUNIQUE       11
 #define	DOEXTRESIST2   12
 #define	DOFRINGEHALO   13
+#define DORELATIVENAMES 14
 
 #define	LENCLEAR	0
 #define	LENDRIVER	1
@@ -1103,6 +1104,7 @@ CmdExtract(
 	"unique	 [notopports]	ensure unique node names during extraction",
 	"resistance		extract resistance (same as \"do extresist\")",
 	"fringehalo		distribute fringe capacitance over a halo",
+	"relativenames		name unlabeled nets relative to the cell bounding box",
 	NULL
     };
     static const char * const cmdExtLength[] =
@@ -1410,6 +1412,7 @@ CmdExtract(
 		TxPrintf("%s lumped R\n", OPTSET(EXT_DORESISTANCE));
 		TxPrintf("%s label check\n", OPTSET(EXT_DOLABELCHECK));
 		TxPrintf("%s aliases\n", OPTSET(EXT_DOALIASES));
+		TxPrintf("%s relativenames\n", OPTSET(EXT_DORELATIVENAMES));
 		TxPrintf("%s unique\n", OPTSET(EXT_DOUNIQUE));
 		TxPrintf("%s unique notopports\n", OPTSET(EXT_DOUNIQNOTOPPORTS));
 		TxPrintf("%s resistance (extresist)\n", OPTSET(EXT_DOEXTRESIST));
@@ -1459,6 +1462,7 @@ CmdExtract(
 		case DOEXTRESIST:
 		case DOEXTRESIST2:	option = EXT_DOEXTRESIST; break;
 		case DOFRINGEHALO:	option = EXT_DOFRINGEHALO; break;
+		case DORELATIVENAMES:	option = EXT_DORELATIVENAMES; break;
 		case DOUNIQUE:
 		    if (argc == 4)
 		    {

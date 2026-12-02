@@ -22,6 +22,7 @@ static char rcsid[] __attribute__ ((unused)) = "$Header: /usr/cvsroot/magic-8.0/
 #endif  /* not lint */
 
 #include <stdio.h>
+#include <string.h>
 #include <math.h>
 
 #include "utils/magic.h"
@@ -1022,7 +1023,12 @@ extTimestampMisMatch(def)
     if (fgets(line, sizeof line, extFile) == NULL) goto closeit;
     if (sscanf(line, "timestamp %d", &stamp) != 1) goto closeit;
     if (def->cd_timestamp != stamp) goto closeit;
-    ret = FALSE;
+    /* Older files use absolute names.  Changing modes invalidates the
+     * cached cell and its hierarchical references without editing the GDS.
+     */
+    if (fgets(line, sizeof line, extFile) == NULL) goto closeit;
+    ret = (!strcmp(line, EXT_RELATIVE_NAMES_MARKER "\n")) !=
+	    ((ExtOptions & EXT_DORELATIVENAMES) != 0);
 
 closeit:
     (void) fclose(extFile);
