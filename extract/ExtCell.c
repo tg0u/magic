@@ -578,6 +578,8 @@ extHeader(def, f)
 
     /* Output a timestamp (should be first) */
     fprintf(f, "timestamp %d\n", def->cd_timestamp);
+    if (ExtOptions & EXT_DORELATIVENAMES)
+	fputs(EXT_RELATIVE_NAMES_MARKER "\n", f);
 
     /* Output our version number */
     fprintf(f, "version %s\n", MagicVersion);

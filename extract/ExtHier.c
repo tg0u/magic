@@ -1267,6 +1267,7 @@ extHierLabFirst(tile, dinfo, arg)
     new = (LabRegion *) mallocMagic((unsigned) (sizeof (LabRegion)));
     new->lreg_next = (LabRegion *) NULL;
     new->lreg_labels = (LabelList *) NULL;
+    new->lreg_nameOrigin = arg->fra_nameOrigin;
     new->lreg_pnum = DBNumPlanes;
 
     /* Prepend it to the region list */

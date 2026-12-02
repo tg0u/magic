@@ -129,7 +129,7 @@ ResFixPoint	*ResFixList;
  */
 
 int
-ResReadExt(CellDef *def)
+ResReadExt(CellDef *def, bool *relativeNames)
 {
     char *line = NULL, *argv[128];
     int	result, locresult;
@@ -156,6 +156,7 @@ ResReadExt(CellDef *def)
      * from extflat, mostly in EFread.c.
      */
 
+    *relativeNames = FALSE;
     EFSaveLocs = FALSE;
     efReadLineNum = 0;
     result = 0;
@@ -183,6 +184,9 @@ ResReadExt(CellDef *def)
 	locresult = 0;
 	switch (keyTable[n].k_key)
 	{
+	    case RELATIVE_NAMES:
+		*relativeNames = TRUE;
+		break;
 	    case SCALE:
 		resistScale = MagAtof(argv[1]);
 		capScale = MagAtof(argv[2]);

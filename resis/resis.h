@@ -305,6 +305,7 @@ typedef struct resoptions
     float	    frequency;	/* For FastHenry geometry extraction */
     struct saveList *savePlanes;
     CellDef	    *mainDef;
+    bool             relativeNames;  /* Naming mode of the input .ext file */
 
     /*
      * Various information passed between the node extractor and
@@ -641,7 +642,7 @@ extern void ResPrintStats();
 extern void ResProcessJunction();
 extern ResExtNode *ResReadNode(int argc, char *argv[], double resistScale,
 				double capScale);
-extern int  ResReadExt();
+extern int  ResReadExt(CellDef *def, bool *relativeNames);
 extern void ResRemoveFromQueue();
 extern int  ResExtNewNode();
 extern void ResExtProcessDrivePoints();

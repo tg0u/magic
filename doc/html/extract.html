@@ -141,6 +141,20 @@ Circuit netlist extractor
 			but will usually just slow down processing by commands
 			like "ext2spice" that use the .ext file contents, so it
 			is disabled by default.
+		  <DT> <B>relativenames</B>
+		  <DD> Give unlabeled nodes coordinates measured from the lower
+			left of their cell's bounding box.  For example,
+			<TT>rn1-m1_10_20#</TT> denotes an anchor 10 units right
+			and 20 units above that corner.  The prefix is chosen to
+			avoid names already used in the cell.  Translating the whole
+			cell preserves these names.  Editing the bounding box can
+			change them.  Node locations in the extraction file are still
+			in layout coordinates, and <B>goto</B> can locate either
+			form.  Switching modes invalidates cached extraction files.
+			For distributed resistance, regenerate the matching
+			<TT>.res.ext</TT> with <B>extract do resistance</B>.
+			The default is
+			<B>extract no relativenames</B>.
 		  <DT> <B>unique</B> [<B>notopports</B>]
 		  <DD> (Added in magic version 8.3.594) This setting replaces
 			the use of the command option "extract unique" (and

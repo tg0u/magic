@@ -85,6 +85,10 @@ extern const char * const extDevTable[];
 					 * is not included in EXT_DOALL.
 					 */
 
+#define EXT_DORELATIVENAMES     0x1000  /* Cell-relative anonymous names */
+#define EXT_RELATIVE_NAMES_MARKER "#relativenames"
+
+extern int ExtRelativeNameTag(CellDef *def);
 extern int ExtOptions;		/* Bitmask of above */
 extern char *ExtLocalPath;	/* If non-NULL, location to write .ext files */
 extern double ExtCornerFactor;	/* Scale factor for corner fringe cap model */

@@ -116,7 +116,7 @@ ExtResisForDef(celldef, resisdata)
 
     HashInit(&ResNodeTable, INITFLATSIZE, HT_STRINGKEYS);
     /* Read in the .ext file */
-    result = (ResReadExt(celldef) == 0);
+    result = (ResReadExt(celldef, &resisdata->relativeNames) == 0);
 
     /* Clean up the EFDevTypes table */
     for (idx = 0; idx < EFDevNumTypes; idx++) freeMagic(EFDevTypes[idx]);
@@ -1418,10 +1418,14 @@ ResCheckExtNodes(celldef, resisdata)
      */
 
     if (ResExtFile != NULL)
+    {
+	if (resisdata->relativeNames)
+	    fputs(EXT_RELATIVE_NAMES_MARKER "\n", ResExtFile);
 	fprintf(ResExtFile, "scale %d %d %g\n",
                 ExtCurStyle->exts_resistScale,
                 ExtCurStyle->exts_capScale,
                 ExtCurStyle->exts_unitsPerLambda);
+    }
 
      /*
       *	Write reference plane (substrate) definition and end statement

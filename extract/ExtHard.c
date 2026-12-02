@@ -80,6 +80,7 @@ extLabFirst(tile, dinfo, arg)
     reg = (TransRegion *) mallocMagic((unsigned) (sizeof (TransRegion)));
     reg->treg_next = (TransRegion *) NULL;
     reg->treg_labels = (LabelList *) NULL;
+    reg->treg_nameOrigin = arg->fra_nameOrigin;
     reg->treg_pnum = DBNumPlanes;
     reg->treg_area = DBNumPlanes;
     reg->treg_tile = tile;

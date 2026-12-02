@@ -590,6 +590,7 @@ SimFindOneNode(
     reg->nreg_labels = (LabelList *) NULL;
     reg->nreg_cap = 0;
     reg->nreg_resist = 0;
+    reg->nreg_nameOrigin = extNameOrigin(def);
     reg->nreg_pnum = DBNumPlanes;
     reg->nreg_next = (NodeRegion *) NULL;
 

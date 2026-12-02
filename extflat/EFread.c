@@ -171,6 +171,7 @@ efReadDef(
     HashEntry *he;
     HashTable resNames;		/* Node names found in the .res.ext file */
     bool resNamesInit = FALSE;
+    bool layoutRelative = FALSE, fileRelative = FALSE;
     EFDeferredEquiv *deferred = NULL, *ede;
 
     /* Mark def as available */
@@ -228,6 +229,18 @@ readfile:
     while ((argc = efReadLine(&line, &size, inf, argv)) >= 0)
     {
 	n = LookupStruct(argv[0], (const LookupTable *) keyTable, sizeof keyTable[0]);
+	if (n >= 0 && keyTable[n].k_key == RELATIVE_NAMES)
+	{
+	    fileRelative = TRUE;
+	    continue;
+	}
+	if (resNamesInit && layoutRelative != fileRelative)
+	{
+	    efReadError("Node naming modes differ in %s.ext and %s.res.ext; "
+		    "rerun resistance extraction.\n", name, name);
+	    rc = FALSE;
+	    break;
+	}
 	if (n < 0)
 	{
 	    efReadError("Unrecognized token \"%s\" (ignored)\n", argv[0]);
@@ -703,6 +716,8 @@ resistChanged:
 	{
 	    HashInit(&resNames, 32, HT_STRINGKEYS);
 	    resNamesInit = TRUE;
+	    layoutRelative = fileRelative;
+	    fileRelative = FALSE;
 	    goto readfile;
 	}
     }
@@ -824,7 +839,9 @@ start:
     }
     get = put = *lineptr;
 
-    if (*(*lineptr) == '#') goto start;	/* Ignore comments */
+    /* Older readers ignore this naming-mode marker as a comment. */
+    if (**lineptr == '#' && strcmp(*lineptr, EXT_RELATIVE_NAMES_MARKER))
+	goto start;
 
     while (*get != '\0')
     {
