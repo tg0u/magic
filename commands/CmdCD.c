@@ -124,6 +124,7 @@ bool cmdDumpParseArgs(char *cmdName, MagWindow *w, TxCommand *cmd, CellUse *dumm
 #define CALMA_PATHS	26
 #define CALMA_UNDEFINED	27
 #define CALMA_UNIQUE	28
+#define CALMA_FLATLAYERS 29
 
 #define CALMA_WARN_HELP CIF_WARN_END	/* undefined by CIF module */
 
@@ -185,6 +186,7 @@ CmdCalma(
 	"undefined [allow|disallow]\n"
 	"		[dis]allow writing of GDS with calls to undefined cells",
 	"unique [yes|no]	rename any cells with names duplicated in the GDS",
+	"flatlayers [layers|none] flatten cells with named input layers before conversion",
 	NULL
     };
 
@@ -781,6 +783,21 @@ CmdCalma(
 	    if (option < 0)
 		goto wrongNumArgs;
 	    CalmaNoDuplicates = (option < 4) ? FALSE : TRUE;
+	    return;
+
+	case CALMA_FLATLAYERS:
+	    if (cmd->tx_argc == 2)
+	    {
+		const char *layers = CalmaFlatLayers ? CalmaFlatLayers : "none";
+#ifdef MAGIC_WRAPPER
+		Tcl_SetObjResult(magicinterp, Tcl_NewStringObj(layers, -1));
+#else
+		TxPrintf("GDS input layers for flattening: %s\n", layers);
+#endif
+	    }
+	    else if (cmd->tx_argc == 3)
+		calmaSetFlatLayers(cmd->tx_argv[2]);
+	    else goto wrongNumArgs;
 	    return;
 
 	case CALMA_UNIQUE:

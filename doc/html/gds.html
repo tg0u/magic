@@ -95,6 +95,38 @@ Read GDSII input or generate GDSII output.
 		 match, <B>?</B> for any single character match, <B>\</B> for
 		 special characters, and <B>[]</B> for matching character sets
 		 or ranges (introduced in version 8.3.102).
+	    <DT> <B>flatlayers</B> [<B>none</B>|<I>layers</I>]
+	    <DD> Combine input paint across cell boundaries before the
+		 <B>cifinput</B> rules identify devices.  Specify a
+		 comma-separated list of input layer names in the active read
+		 style.  For example, in sky130A, use
+		 <BLOCKQUOTE><PRE>gds flatlayers RPM,URPM,POLYRES
+gds read example.gds
+gds flatlayers none</PRE></BLOCKQUOTE>
+		 when the resistor implant and the resistor body are drawn
+		 in different cells.  Flattening the Magic layout after
+		 <B>gds read</B> cannot recover the original device type.
+		 <P>
+		 A referenced structure containing any listed layer passes
+		 all its local input paint to each parent, with the instance
+		 transform applied.  This includes paint received from a
+		 child.  Unselected subcells stay instanced.  Select a layer
+		 from each branch that contributes to the device.  Selection
+		 is by layer presence, so complete devices on those layers
+		 may also be flattened.  Widely used layers or large arrays
+		 can significantly increase memory use.
+		 <P>
+		 While this option is enabled, Magic scans references to
+		 preserve all library roots, reads children before parents,
+		 and also honors <B>flatglob</B> and <B>flatten</B> for
+		 referenced cells.  Labels on promoted paint become local
+		 labels qualified by instance and array element.  Root
+		 labels and ports keep their names.  Use writable input with
+		 polygon and path subcells disabled.
+		 <P>
+		 With no argument, return the current list.  Each new list
+		 replaces the previous list.  <B>none</B> disables the
+		 option (the default).
 	    <DT> <B>flatten</B> [<B>yes</B>|<B>no</B>|<I>number</I>]
 	    <DD> Flatten simple cells (e.g., contacts) on input.  This helps
 		 magic to use its contact-area representation of contacts,
