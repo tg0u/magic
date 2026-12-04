@@ -78,7 +78,7 @@ static char *calmaMagName = NULL;
 #define CALMA_MAG_MAXDEN 10000
 
 /* forward declarations */
-int calmaElementSref(char *filename);
+int calmaElementSref(char *filename, int refnum);
 bool calmaParseElement(char *filename, int *pnsrefs, int *pnpaths);
 void calmaUniqueCell(char *sname);
 CellDef *calmaMagnifiedCell(char *filename, char *sname, double dmag);
@@ -89,6 +89,185 @@ typedef struct {
     Plane *plane;
     Transform *trans;
 } GDSCopyRec;
+
+/* Optional selection by input layer.  The names persist across reads,
+ * but their indices belong to the current cifinput style.
+ */
+char *CalmaFlatLayers = NULL;
+static TileTypeBitMask flatLayerMask;
+static HashTable flatReferences;
+static bool flatActive = FALSE;
+
+static int calmaEnumFunc(Tile *tile, TileType dinfo, int *plane);
+
+static bool
+calmaResolveFlatLayers(char *names)
+{
+    char *copy, *name, *next;
+    TileTypeBitMask mask;
+
+    TTMaskZero(&mask);
+    copy = StrDup((char **)NULL, names);
+    for (name = copy; name != NULL; name = next)
+    {
+	int layer;
+
+	next = strchr(name, ',');
+	if (next) *next++ = '\0';
+	layer = cifCurReadStyle ? CIFReadNameToType(name, FALSE) : -1;
+	if (layer < 0)
+	{
+	    TxError("Unknown GDS input layer \"%s\" in flatlayers.\n", name);
+	    freeMagic(copy);
+	    return FALSE;
+	}
+	TTMaskSetType(&mask, layer);
+    }
+    freeMagic(copy);
+    flatLayerMask = mask;
+    return TRUE;
+}
+
+void
+calmaSetFlatLayers(char *names)
+{
+    if (!strcmp(names, "none"))
+    {
+	if (CalmaFlatLayers) freeMagic(CalmaFlatLayers);
+	CalmaFlatLayers = NULL;
+    }
+    else if (calmaResolveFlatLayers(names))
+	StrDup(&CalmaFlatLayers, names);
+}
+
+/* A library may have several roots, in any stream order.  Only structures
+ * actually referenced by another structure can pass their paint up.
+ * Index SNAMEs without interpreting any geometry in this pass.
+ */
+bool
+calmaInitFlatLayers(void)
+{
+    OFFTYPE start = FTELL(calmaInputFile);
+    int nbytes, rtype;
+    char *data;
+    bool ok = FALSE;
+
+    if (!calmaResolveFlatLayers(CalmaFlatLayers)) return FALSE;
+    HashInit(&flatReferences, 64, HT_STRINGKEYS);
+    flatActive = TRUE;
+    /* Record lengths are unsigned 16-bit quantities.  Use a buffered
+     * read instead of a seek for each record, including gzipped input.
+     */
+    data = mallocMagic(65536);
+    while (!SigInterruptPending)
+    {
+	READRH(nbytes, rtype);
+	if (nbytes < CALMAHEADERLENGTH) break;
+	if (rtype == CALMA_ENDLIB)
+	{
+	    ok = TRUE;
+	    break;
+	}
+	nbytes -= CALMAHEADERLENGTH;
+	if (nbytes && magicFREAD(data, 1, nbytes, calmaInputFile) != nbytes)
+	    break;
+	if (rtype == CALMA_SNAME)
+	{
+	    data[nbytes] = '\0';
+	    HashFind(&flatReferences, data);
+	}
+    }
+    freeMagic(data);
+    if (FSEEK(calmaInputFile, start, SEEK_SET) < 0 ||
+	    FTELL(calmaInputFile) != start) ok = FALSE;
+    if (!ok) TxError("Could not index GDS references for flatlayers.\n");
+    return ok;
+}
+
+void
+calmaFreeFlatLayers(void)
+{
+    HashEntry *he;
+    HashSearch hs;
+
+    if (!flatActive) return;
+    HashStartSearch(&hs);
+    while ((he = HashNext(&flatReferences, &hs)) != NULL)
+    {
+	CellDef *def = (CellDef *)HashGetValue(he);
+
+	/* Keep labels in database units until the last instance has
+	 * been read, so that grid refinements also rescale the labels.
+	 */
+	if (def && def->cd_labels)
+	{
+	    DBEraseLabel(def, &TiPlaneRect, &DBAllTypeBits, NULL);
+	    DBReComputeBbox(def);
+	}
+    }
+    HashKill(&flatReferences);
+    flatActive = FALSE;
+}
+
+/* Test after processing the references.  Paint copied from a child is
+ * now on the same input planes as local geometry, so this also handles
+ * intermediate cells without any local paint.
+ */
+static bool
+calmaHasFlatLayer(void)
+{
+    int i;
+
+    for (i = 0; i < MAXCIFRLAYERS; i++)
+	if (TTMaskHasType(&flatLayerMask, i) && cifCurReadPlanes[i] &&
+		DBSrPaintArea(NULL, cifCurReadPlanes[i], &TiPlaneRect,
+			&DBAllButSpaceBits, calmaEnumFunc, NULL))
+	    return TRUE;
+    return FALSE;
+}
+
+/* Local names must not connect unrelated instances or become top-level
+ * ports.  Use the instance path, as in the Magic flatten command.
+ */
+static void
+calmaLiftLabels(CellDef *def, char *id, int refnum, Transform *trans, int cols, int rows,
+	int xsep, int ysep, int xlo, int ylo)
+{
+    Label *lab;
+    int x, y;
+
+    for (x = 0; x < cols; x++)
+	for (y = 0; y < rows; y++)
+	{
+	    Transform t;
+	    char suffix[80];
+	    int len;
+
+	    GeoTransTranslate(x * xsep, y * ysep, trans, &t);
+	    len = id ? 0 : sprintf(suffix, "_%d", refnum);
+	    if (cols > 1 || rows > 1)
+		len += sprintf(suffix + len, "[%d,%d]", xlo + x, ylo + y);
+	    suffix[len] = '\0';
+	    for (lab = def->cd_labels; lab; lab = lab->lab_next)
+	    {
+		char *prefix = id ? id : def->cd_name;
+		char *text;
+		Rect rect;
+		Point offset;
+
+		if (!lab->lab_text[0]) continue;
+		text = mallocMagic(strlen(prefix) + len + strlen(lab->lab_text) + 2);
+		sprintf(text, "%s%s.%s", prefix, suffix, lab->lab_text);
+		GeoTransRect(&t, &lab->lab_rect, &rect);
+		GeoTransPointDelta(&t, &lab->lab_offset, &offset);
+		DBPutFontLabel(cifReadCellDef, &rect, lab->lab_font,
+			lab->lab_size, GeoTransAngle(&t, lab->lab_rotate),
+			&offset, GeoTransPos(&t, lab->lab_just), text,
+			lab->lab_type, 0, 0);
+		freeMagic(text);
+	    }
+	}
+}
 
 /* Added by NP 8/11/04 */
 
@@ -384,7 +563,7 @@ calmaParseStructure(
     bool was_called = FALSE;
     bool was_initialized;
     bool predefined;
-    bool do_flatten;
+    bool do_flatten, lift = FALSE;
     bool isMagnified;
     CellDef *def;
     Label *lab;
@@ -603,6 +782,18 @@ calmaParseStructure(
                 && (nsrefs == 0))
 	do_flatten = TRUE;
 
+    if (flatActive)
+    {
+	/* Always paint library roots.  A magnified copy has a generated
+	 * name and is referenced even though it is not in the index.
+	 */
+	he = isMagnified ? HashFind(&flatReferences, strname) :
+		HashLookOnly(&flatReferences, strname);
+	lift = do_flatten = (he && !was_called &&
+		(do_flatten || calmaHasFlatLayer()));
+	if (lift) HashSetValue(he, (ClientData)cifReadCellDef);
+    }
+
     /* Done with strname */
     if (strname != NULL) freeMagic(strname);
 
@@ -643,8 +834,9 @@ calmaParseStructure(
 	cifReadCellDef->cd_flags |= CDFLATGDS;
 	cifReadCellDef->cd_flags &= ~CDFLATTENED;
 
-	/* Remove any labels in this cell */
-	DBEraseLabel(cifReadCellDef, &TiPlaneRect, &DBAllTypeBits, NULL);
+	/* Layer-selected cells pass their labels up with the paint. */
+	if (!lift)
+	    DBEraseLabel(cifReadCellDef, &TiPlaneRect, &DBAllTypeBits, NULL);
     }
     else
     {
@@ -670,7 +862,7 @@ calmaParseStructure(
      * something meaningful in the layout.  The "no-reconnect-labels" option
      * is not useful and has been deprecated.
      */
-    DBAdjustLabelsNew(cifReadCellDef, &TiPlaneRect);
+    if (!lift) DBAdjustLabelsNew(cifReadCellDef, &TiPlaneRect);
     DBReComputeBbox(cifReadCellDef);
 
     /* Don't bother to register with DRC if we're going to delete the	*/
@@ -750,7 +942,7 @@ calmaParseElement(
     {
 	case CALMA_AREF:
 	case CALMA_SREF:
-	    madeinst = calmaElementSref(filename);
+	    madeinst = calmaElementSref(filename, *pnsrefs);
 	    if (madeinst >= 0)
 		(*pnsrefs) += madeinst;
 	    break;
@@ -792,7 +984,7 @@ calmaParseElement(
  * ----------------------------------------------------------------------------
  */
 
-int
+static int
 calmaEnumFunc(
     Tile *tile,
     TileType dinfo,
@@ -1059,7 +1251,8 @@ calmaMagnifiedCell(
 
 int
 calmaElementSref(
-    char *filename)
+    char *filename,
+    int refnum)		/* Parent-local fallback for unnamed references */
 {
     int nbytes, rtype, cols, rows, nref, n, i, savescale;
     int xlo, ylo, xhi, yhi, xsep, ysep, angle;
@@ -1104,7 +1297,7 @@ calmaElementSref(
      * requires pattern-matching the cell def.
      */
 
-    dolookahead = (CalmaPostOrder || CalmaFlattenUses) ? TRUE : FALSE;
+    dolookahead = (CalmaPostOrder || CalmaFlattenUses || flatActive) ? TRUE : FALSE;
     if ((!dolookahead) && (CalmaFlattenUsesByName != NULL))
     {
 	char *pattern;
@@ -1498,6 +1691,16 @@ calmaElementSref(
 		}
 		ysep = p.p_y / rows;
 	    }
+	}
+
+	if (i == 0 && flatActive && def->cd_labels)
+	{
+	    HashEntry *he = HashLookOnly(&flatReferences, def->cd_name);
+
+	    if (he && HashGetValue(he))
+		calmaLiftLabels(def, useid, refnum, &trans, isArray ? cols : 1,
+			isArray ? rows : 1, isArray ? xsep : 0, isArray ? ysep : 0,
+			isArray ? xlo : 0, isArray ? ylo : 0);
 	}
 
 	/*

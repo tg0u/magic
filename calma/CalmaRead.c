@@ -189,6 +189,13 @@ CalmaReadFile(
 	return;
     }
 
+    if (CalmaFlatLayers && (CalmaReadOnly || CalmaSubcellPaths ||
+		CalmaSubcellPolygons != CALMA_POLYGON_NONE))
+    {
+	TxError("gds flatlayers requires writable input without path or polygon subcells.\n");
+	return;
+    }
+
     /* We will use full cell names as keys in this hash table */
     CIFReadCellInit(0);
 
@@ -279,6 +286,8 @@ CalmaReadFile(
     /* Set the scale factors */
     if (!calmaParseUnits()) goto done;
 
+    if (CalmaFlatLayers && !calmaInitFlatLayers()) goto done;
+
     /* Main body of GDS-II input */
     while (calmaParseStructure(filename))
 	if (SigInterruptPending)
@@ -308,6 +317,7 @@ done:
 	freeMagic(libname);
     }
 
+    if (CalmaFlatLayers) calmaFreeFlatLayers();
     CIFReadCellCleanup(FILE_CALMA);
 
     /* Cells read in read-only mode get a timestamp computed from	*/
